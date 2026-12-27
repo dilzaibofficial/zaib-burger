@@ -1,0 +1,9 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Shop admin</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><meta name="theme-color" content="#2b1037">
+<link rel="stylesheet" href="css/admin.css"></head><body>
+<form id="login" class="login" hidden><h1>Shop admin</h1><label class="f">Password<input id="pw" type="password" autocomplete="current-password" required></label><p class="err" role="alert"></p><button class="btn">Sign in</button></form>
+<div id="app" hidden><header><b id="brand"></b><nav id="tabs"></nav><div class="r"><label class="sw"><input type="checkbox" id="open"><span></span><em id="opent"></em></label><a href="./" id="view">View site</a><button id="out">Sign out</button></div></header><main id="main"></main></div>
+<input type="file" id="file" accept="image/png,image/jpeg,image/webp" hidden><div class="toast" id="toast" role="status"></div>
+<dialog id="ask"><p></p><div><button value="no">Keep it</button><button value="yes" class="btn red">Delete</button></div></dialog>
+<script type="module" src="js/admin.js"></script></body></html>

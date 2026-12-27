@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ZAiB Burger</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Smashed burgers, hot fries and pizza. Order online for delivery or pickup.">
+<meta name="theme-color" content="#ff5c8a">
+<link rel="preload" href="fonts/bagel.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/site.css">
+</head>
+<body>
+<a class="skip" href="#order">Skip to your order</a>
+<header class="top" id="top">
+  <a class="logo" href="#burger" aria-label="Home"><b data-s="brand">ZAiB</b><i data-s="brandSub">burger</i></a>
+  <nav class="rail" id="rail" aria-label="Sections"><span class="blob" aria-hidden="true"></span></nav>
+  <div class="tools">
+    <button class="secbtn" id="secbtn" aria-expanded="false" aria-controls="sheet">Sections</button>
+    <button class="snd" id="snd" aria-pressed="false" aria-label="Sound"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5v5h3.5L12 18.5v-13L7.500 9.500z" fill="currentColor"/><path class="on" d="M15.500 9a4.500 4.500 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11"/><path class="off" d="m16 9.500 5 5m0-5-5 5"/></svg></button>
+    <a class="bag" id="bag" href="#order"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"><path d="M5 8h14l1 12.500H4z"/><path d="M8.500 11V7a3.500 3.500 0 0 1 7 0v4"/></svg><span id="bagtxt">Bag</span><em id="bagn" hidden>0</em></a>
+  </div>
+</header>
+<div class="sheet" id="sheet" hidden></div>
+
+<main>
+<section id="burger" class="sec" data-nav="Burger" data-ink="#2b1037"><div class="stage">
+  <div class="num" aria-hidden="true"><span id="grams">0</span><small>g</small></div>
+  <div class="pilewrap"><div class="shadow"></div><div class="pile" id="pile"></div></div>
+  <div class="say"><h1 data-s="burgerTitle"></h1><p id="layersay" aria-live="off"></p></div>
+  <ol class="stack" id="stack"></ol>
+  <div class="buy" id="heroBuy"><strong id="heroPrice"></strong><button class="btn" id="heroAdd"></button></div>
+  <div class="cue" id="cue">Scroll to build it</div>
+</div></section>
+
+<section id="menu" class="sec" data-nav="Menu" data-ink="#fff6e8"><div class="stage">
+  <img class="prop p1" alt="" id="prop1"><img class="prop p2" alt="" id="prop2"><img class="prop p3" alt="" id="prop3">
+  <div class="book" id="book"></div>
+  <div class="tabs" id="booktabs"></div>
+</div></section>
+
+<section id="range" class="sec" data-nav="Range" data-ink="#2b1037">
+  <div class="rangehead"><div class="rtabs" id="rtabs" role="tablist"></div><p>Tap a plus and it is in your bag.</p></div>
+  <div class="grid" id="grid"></div>
+</section>
+
+<section id="tray" class="sec" data-nav="Tray" data-ink="#2b1037"><div class="trayin">
+  <div class="thead"><h2 data-s="trayTitle"></h2><p data-s="trayNote"></p></div>
+  <div class="picks" id="picks"></div>
+  <div class="scale" id="scale"><svg viewBox="0 0 600 560" aria-hidden="true">
+    <ellipse cx="300" cy="536" rx="215" ry="20" fill="#2b1037" opacity=".18"/>
+    <path d="M190 262h220q26 0 32 26l44 206q8 38-30 38H144q-38 0-30-38l44-206q6-26 32-26z" fill="#e8315f"/>
+    <path d="M190 262h220q26 0 32 26l6 28H152l6-28q6-26 32-26z" fill="#ff7a9f" opacity=".55"/>
+    <rect x="262" y="222" width="76" height="46" rx="8" fill="#b81f48"/>
+    <circle cx="300" cy="402" r="112" fill="#b81f48"/><circle cx="300" cy="402" r="102" fill="#fff6e8"/>
+    <g id="ticks"></g><path id="needle" d="M294 402 300 316 306 402z" fill="#2b1037"/><circle cx="300" cy="402" r="13" fill="#2b1037"/>
+    <g id="pan"><path d="M62 196q238 62 476 0-14 40-238 40T62 196z" fill="#c4ccd6"/><ellipse cx="300" cy="196" rx="238" ry="19" fill="#eef2f6"/><ellipse cx="300" cy="197" rx="214" ry="13" fill="#d5dce4"/></g>
+  </svg><div class="drops" id="drops"></div></div>
+  <div class="tally"><div class="tw"><b id="tw">0</b> g</div><p id="tcount"></p><strong id="tp"></strong><div class="row"><button class="link" id="tclear">Clear</button><button class="btn dark" id="tadd">Add all of it</button></div></div>
+</div></section>
+
+<section id="pizza" class="sec" data-nav="Pizza" data-ink="#ffe9c9"><div class="stage">
+  <div class="psay"><h2 id="pname"></h2><p id="pblurb"></p><p class="hint" data-s="pizzaNote"></p></div>
+  <div class="disc" id="disc"><div class="pan"></div><div class="body"><img alt="" id="pimg"></div><canvas id="strings"></canvas><div class="slice" id="slice"><div class="cut"><img alt="" id="pslice"></div></div></div>
+  <div class="cm"><b id="cm">0</b><span>cm of cheese pull</span></div>
+  <div class="ppick" id="ppick"></div>
+  <div class="buy"><strong id="pprice"></strong><button class="btn" id="padd">Add this pizza</button></div>
+</div></section>
+
+<section id="offers" class="sec" data-nav="Offers" data-ink="#fff8f0"><div class="posters" id="posters" aria-live="polite"></div>
+  <button class="tear" id="tear">Tear it off</button>
+  <div class="ofoot"><div class="onums" id="onums"></div><button class="btn" id="oadd">Add this offer</button></div>
+</section>
+
+<section id="bites" class="sec" data-nav="Bites" data-ink="#2b1037"><div class="bitesin">
+  <div class="bsay"><h2 id="btitle"></h2><p id="bline"></p></div>
+  <div class="wall" id="wall" role="img" aria-label="Photo wall"></div>
+  <div class="bside"><div class="thumbs" id="thumbs"></div><p class="hint">Tap a block and the wall turns.</p><div class="buy"><strong id="bprice"></strong><button class="btn dark" id="badd">Add to bag</button></div></div>
+</div></section>
+
+<section id="order" class="sec" data-ink="#2b1037"><div class="orderin" id="orderin"></div>
+  <footer><span><b data-s="brand"></b> <span data-s="brandSub"></span></span><span id="faddr"></span></footer>
+</section>
+</main>
+<div class="toast" id="toast" role="status"></div>
+<script type="module" src="js/site.js"></script>
+</body>
+</html>
