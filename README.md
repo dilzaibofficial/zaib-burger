@@ -19,3 +19,5 @@ To pick the first password yourself: `ADMIN_PASSWORD=yourpassword node server.js
 Use a host that runs Node and keeps files on disk (a VPS or Node hosting). Set `PORT` if the host asks for it, and serve over HTTPS.
 If the host replaces the app folder on each deploy, set `DATA_DIR` and `UPLOAD_DIR` to folders outside it.
 Payment is cash on delivery or pickup. Card and wallet payments are not included.
+
+Live site: https://zaib-burger.dilzaib.com, on Hostinger. Every push to `main` deploys by itself. The database and pictures sit in `~/zaib-burger-data`, outside the app, so deploys do not touch them.
