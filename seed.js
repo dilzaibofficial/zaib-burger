@@ -38,18 +38,18 @@ export const seed = {
     ['just-me', 'Just Me', 'combos', 990, 870, 'Solo Smash, wedges and a lime.', 'c_me']
   ].map(([id, name, category, price, grams, blurb, im], i) => ({ id, name, category, price, grams, blurb, image: img(im), sort: i, active: 1 })),
   layers: [
-    ['Toasted heel', 52, 'Buttered, then pressed on the grill.', 'layer_00_heel'],
-    ['Smashed beef', 112, 'Pressed thin so the edges go crisp.', 'layer_01_patty1'],
-    ['Cheddar', 20, 'On while the beef is still loud.', 'layer_02_cheese1'],
-    ['Second beef', 112, 'It would have been lonely otherwise.', 'layer_03_patty2'],
-    ['Second cheddar', 20, 'Holds the upstairs to the downstairs.', 'layer_04_cheese2'],
-    ['Pickles', 14, 'Cold, sharp, cut by hand.', 'layer_05_pickles'],
-    ['Pink onion', 18, 'Raw rings with a bit of bite.', 'layer_06_onion'],
-    ['Tomato', 46, 'Ripe today or not at all.', 'layer_07_tomato'],
-    ['Chilli sauce', 14, 'You will want a napkin.', 'layer_08_sauce'],
-    ['Lettuce', 24, 'For the crunch and your conscience.', 'layer_09_lettuce'],
-    ['Seeded crown', 54, 'Soft, glossy, done.', 'layer_10_crown']
-  ].map(([name, grams, note, im], i) => ({ name, grams, note, image: img(im), sort: i })),
+    ['Toasted heel', 52, 'Buttered, then pressed on the grill.', 'stack_00'],
+    ['Smashed beef', 112, 'Pressed thin so the edges go crisp.', 'solo_01'],
+    ['Cheddar', 20, 'On while the beef is still loud.', 'solo_02'],
+    ['Second beef', 112, 'It would have been lonely otherwise.', 'solo_03'],
+    ['Second cheddar', 20, 'Holds the upstairs to the downstairs.', 'solo_04'],
+    ['Pickles', 14, 'Cold, sharp, cut by hand.', 'solo_05'],
+    ['Pink onion', 18, 'Raw rings with a bit of bite.', 'solo_06'],
+    ['Tomato', 46, 'Ripe today or not at all.', 'solo_07'],
+    ['Chilli sauce', 14, 'You will want a napkin.', 'solo_08'],
+    ['Lettuce', 24, 'For the crunch and your conscience.', 'solo_09'],
+    ['Seeded crown', 54, 'Soft, glossy, done.', 'solo_10']
+  ].map(([name, grams, note, im], i) => ({ name, grams, note, image: img(im), stack: img('stack_' + String(i).padStart(2, '0')), sort: i })),
   offers: [
     ['Double up', 'Two ZAiB Doubles and a House Fries.', 1690, 2070, '#e8315f', '#fff8f0', ['b_double', 'f_classic', 'b_double']],
     ['Slice club', 'A Beef Pepperoni, two drinks and three dips.', 1690, 1970, '#1f9d8b', '#e6f58a', ['p_pepperoni', 'd_cola', 's_dips']],

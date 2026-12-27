@@ -20,6 +20,8 @@ async function start() {
     open: async () => { if (!first) { O = await api('admin/orders').catch(() => O); top(); if (tab === 'orders') orders(); } first = false; }
   });
 }
+// Backup in case a proxy holds the live channel back.
+setInterval(async () => { if ($('#app').hidden || document.hidden) return; const n = await api('admin/orders').catch(() => null); if (!n || JSON.stringify(n) === JSON.stringify(O)) return; const add = n.filter((o) => !O.some((x) => x.id === o.id)); O = n; if (add.length) { add.forEach((o) => fresh.add(o.id)); say(`New order ${add[0].id}`); ding(); } top(); if (tab === 'orders') orders(); }, 15000);
 let ac; addEventListener('pointerdown', () => { ac ??= new AudioContext(); }, { once: true });
 function ding() { if (!ac) return; [660, 880].forEach((f, i) => { const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + i * .16; o.frequency.value = f; g.gain.setValueAtTime(.2, t); g.gain.exponentialRampToValueAtTime(.001, t + .4); o.connect(g).connect(ac.destination); o.start(t); o.stop(t + .4); }); }
 function top() {

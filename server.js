@@ -2,6 +2,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { seed } from './seed.js';
 process.removeAllListeners('warning');
@@ -20,7 +21,7 @@ const db = new DatabaseSync(path.join(DATA, 'shop.db'));
 db.exec(`PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;
 CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS products(id TEXT PRIMARY KEY, name TEXT NOT NULL, category TEXT NOT NULL, price INTEGER NOT NULL, grams INTEGER NOT NULL DEFAULT 0, blurb TEXT NOT NULL DEFAULT '', image TEXT NOT NULL DEFAULT '', sort INTEGER NOT NULL DEFAULT 0, active INTEGER NOT NULL DEFAULT 1);
-CREATE TABLE IF NOT EXISTS layers(id INTEGER PRIMARY KEY, name TEXT NOT NULL, grams INTEGER NOT NULL DEFAULT 0, note TEXT NOT NULL DEFAULT '', image TEXT NOT NULL DEFAULT '', sort INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS layers(id INTEGER PRIMARY KEY, name TEXT NOT NULL, grams INTEGER NOT NULL DEFAULT 0, note TEXT NOT NULL DEFAULT '', image TEXT NOT NULL DEFAULT '', stack TEXT NOT NULL DEFAULT '', sort INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS offers(id INTEGER PRIMARY KEY, title TEXT NOT NULL, blurb TEXT NOT NULL DEFAULT '', price INTEGER NOT NULL, was INTEGER NOT NULL DEFAULT 0, bg TEXT NOT NULL, ink TEXT NOT NULL, images TEXT NOT NULL DEFAULT '[]', sort INTEGER NOT NULL DEFAULT 0, active INTEGER NOT NULL DEFAULT 1);
 CREATE TABLE IF NOT EXISTS bites(id INTEGER PRIMARY KEY, title TEXT NOT NULL, line TEXT NOT NULL DEFAULT '', product TEXT NOT NULL DEFAULT '', image TEXT NOT NULL DEFAULT '', sort INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS orders(id INTEGER PRIMARY KEY AUTOINCREMENT, token TEXT UNIQUE NOT NULL, mode TEXT NOT NULL, name TEXT NOT NULL, phone TEXT NOT NULL, address TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '', items TEXT NOT NULL, subtotal INTEGER NOT NULL, fee INTEGER NOT NULL, total INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'new', created INTEGER NOT NULL, updated INTEGER NOT NULL);
@@ -30,7 +31,7 @@ const get = (q, ...a) => db.prepare(q).get(...a);
 const run = (q, ...a) => db.prepare(q).run(...a);
 const TABLES = {
   products: ['id', 'name', 'category', 'price', 'grams', 'blurb', 'image', 'sort', 'active'],
-  layers: ['name', 'grams', 'note', 'image', 'sort'],
+  layers: ['name', 'grams', 'note', 'image', 'sort', 'stack'],
   offers: ['title', 'blurb', 'price', 'was', 'bg', 'ink', 'images', 'sort', 'active'],
   bites: ['title', 'line', 'product', 'image', 'sort']
 };
@@ -48,6 +49,13 @@ if (!getSetting('brand')) {
   db.exec('COMMIT');
 }
 
+// Databases made before the photo-real burger: add the column and swap the old stock pictures only.
+if (!all('PRAGMA table_info(layers)').some((c) => c.name === 'stack')) {
+  db.exec("ALTER TABLE layers ADD COLUMN stack TEXT NOT NULL DEFAULT ''");
+  const rows = all('SELECT id,image FROM layers ORDER BY sort,id');
+  if (rows.length === seed.layers.length && rows.every((r, i) => r.image.startsWith(`/img/layer_${String(i).padStart(2, '0')}_`))) rows.forEach((r, i) => run('UPDATE layers SET image=?, stack=? WHERE id=?', seed.layers[i].image, seed.layers[i].stack, r.id));
+}
+
 /* ---------- admin password ---------- */
 const hash = (p, s = crypto.randomBytes(16).toString('hex')) => s + ':' + crypto.scryptSync(p, s, 64).toString('hex');
 const check = (p, h) => { const [s, k] = h.split(':'); return crypto.timingSafeEqual(Buffer.from(k, 'hex'), crypto.scryptSync(p, s, 64)); };
@@ -63,7 +71,9 @@ const fails = new Map(); // ip -> {n, until}
 const clients = new Set(); // {res, admin, token}
 const push = (ev, data, who) => { const m = `event: ${ev}\ndata: ${JSON.stringify(data)}\n\n`; for (const c of clients) if (who(c)) c.res.write(m); };
 setInterval(() => { for (const c of clients) c.res.write(': hi\n\n'); }, 25000).unref();
-const changed = () => push('content', 1, () => true);
+let page = null; // home page with its content baked in, rebuilt after every change
+const changed = () => { page = null; push('content', 1, () => true); };
+const unstack = (t, o) => { if (t === 'layers' && (!o || 'image' in o || 'sort' in o)) run("UPDATE layers SET stack=''"); };
 
 /* ---------- helpers ---------- */
 class Bad extends Error { constructor(m, code = 400) { super(m); this.code = code; } }
@@ -202,30 +212,47 @@ async function api(req, res, url) {
       if (t === 'products') o.category ||= 'burgers';
       o.sort ??= (get(`SELECT MAX(sort) s FROM ${t}`).s ?? 0) + 1;
       const c = Object.keys(o); run(`INSERT INTO ${t}(${c.join(',')}) VALUES(${c.map(() => '?').join(',')})`, ...Object.values(o));
-      changed(); return send(res, { ok: true }, 201);
+      unstack(t); changed(); return send(res, { ok: true }, 201);
     }
     if (m === 'PUT') {
-      const o = clean(t, await json(req), true); delete o.id; const c = Object.keys(o); if (!c.length) throw new Bad('Nothing to change');
+      const o = clean(t, await json(req), true); delete o.id; delete o.stack; const c = Object.keys(o); if (!c.length) throw new Bad('Nothing to change');
       if (!run(`UPDATE ${t} SET ${c.map((k) => k + '=?').join(',')} WHERE id=?`, ...Object.values(o), key).changes) throw new Bad('Not found', 404);
-      changed(); return send(res, { ok: true });
+      unstack(t, o); changed(); return send(res, { ok: true });
     }
-    if (m === 'DELETE') { run(`DELETE FROM ${t} WHERE id=?`, key); changed(); return send(res, { ok: true }); }
+    if (m === 'DELETE') { run(`DELETE FROM ${t} WHERE id=?`, key); unstack(t); changed(); return send(res, { ok: true }); }
   }
   throw new Bad('Not found', 404);
 }
 
 /* ---------- static files ---------- */
 const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json', '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
+const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]));
+const version = crypto.createHash('sha1'); for (const f of walk(PUB).sort()) version.update(f.slice(PUB.length)).update(fs.readFileSync(f)); const V = version.digest('hex').slice(0, 10);
+const TEXT = new Set(['.html', '.css', '.js', '.svg', '.json']), packed = new Map();
+const squeeze = (key, buf) => { let p = packed.get(key); if (!p) packed.set(key, p = { br: zlib.brotliCompressSync(buf, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 6 } }), gzip: zlib.gzipSync(buf), raw: buf }); return p; };
+function out(req, res, p, h) {
+  const ae = req.headers['accept-encoding'] || '', enc = /\bbr\b/.test(ae) ? 'br' : /\bgzip\b/.test(ae) ? 'gzip' : null, b = p[enc || 'raw'];
+  res.writeHead(200, { ...h, ...(enc ? { 'content-encoding': enc } : {}), vary: 'accept-encoding', 'content-length': b.length }); res.end(req.method === 'HEAD' ? undefined : b);
+}
+// Links to our own css, js and pictures carry the version, so browsers can keep them for good.
+const stamp = (t, ext) => (ext === '.html' ? t.replace(/((?:href|src)="(?:css|js)\/[\w.-]+)"/g, `$1?v=${V}"`).replace('</head>', `<script>ASSETS="${V}"</script></head>`) : ext === '.js' ? t.replace(/from '\.\/([\w-]+\.js)'/g, `from './$1?v=${V}'`) : t);
+function home() {
+  if (page) return page; const c = content(false), hero = c.layers.length && c.layers.every((l) => l.stack) ? c.layers.at(-1).stack : '';
+  const boot = `${hero ? `<link rel="preload" as="image" fetchpriority="high" href="${hero.slice(1)}?v=${V}">` : ''}<script type="application/json" id="boot">${JSON.stringify(c).replace(/</g, '\\u003c')}</script>`;
+  packed.delete('home'); return (page = squeeze('home', Buffer.from(stamp(fs.readFileSync(path.join(PUB, 'index.html'), 'utf8'), '.html').replace('<!--boot-->', () => boot))));
+}
 function serve(req, res, url) {
   let f = decodeURIComponent(url.pathname);
-  if (f === '/') f = '/index.html'; if (f === '/admin' || f === '/admin/') f = '/admin.html';
+  if (f === '/' || f === '/index.html') return out(req, res, home(), { 'content-type': MIME['.html'], 'cache-control': 'no-cache' });
+  if (f === '/admin' || f === '/admin/') f = '/admin.html';
   const base = f.startsWith('/uploads/') ? UP : PUB, file = path.join(base, f.startsWith('/uploads/') ? f.slice(9) : f);
   if (!file.startsWith(base + path.sep)) throw new Bad('Not found', 404);
   let st; try { st = fs.statSync(file); } catch { throw new Bad('Not found', 404); }
   if (!st.isFile()) throw new Bad('Not found', 404);
-  const tag = `"${st.size}-${st.mtimeMs | 0}"`, up = base === UP;
-  const h = { 'content-type': MIME[path.extname(file)] || 'application/octet-stream', 'cache-control': up ? 'public, max-age=31536000, immutable' : 'no-cache', etag: tag };
+  const ext = path.extname(file), keep = base === UP || ext === '.woff2' || url.searchParams.get('v') === V, tag = `"${V}-${st.size}-${st.mtimeMs | 0}"`;
+  const h = { 'content-type': MIME[ext] || 'application/octet-stream', 'cache-control': keep ? 'public, max-age=31536000, immutable' : 'no-cache', etag: tag };
   if (req.headers['if-none-match'] === tag) { res.writeHead(304, h); return res.end(); }
+  if (TEXT.has(ext)) return out(req, res, squeeze(file + tag, Buffer.from(stamp(fs.readFileSync(file, 'utf8'), ext))), h);
   res.writeHead(200, { ...h, 'content-length': st.size }); req.method === 'HEAD' ? res.end() : fs.createReadStream(file).pipe(res);
 }
 

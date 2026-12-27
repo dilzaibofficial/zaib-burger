@@ -17,4 +17,5 @@ export function live(query, on) { // on = {event: fn}
   return () => es.close();
 }
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-export const src = (u) => (/^(data|blob):/.test(u) ? u : String(u || '').replace(/^\//, ''));
+const V = globalThis.ASSETS ? '?v=' + globalThis.ASSETS : '';
+export const src = (u) => (/^(data|blob):/.test(u) ? u : u ? String(u).replace(/^\//, '') + (/^\/?img\//.test(u) ? V : '') : '');

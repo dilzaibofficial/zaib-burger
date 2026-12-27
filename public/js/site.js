@@ -2,7 +2,7 @@ import { api, live, esc, src } from './api.js';
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v)), lerp = (a, b, t) => a + (b - a) * t, ease = (t) => t * t * (3 - 2 * t);
 const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
-const small = matchMedia('(max-width:1023px)'), phone = matchMedia('(max-width:640px)');
+const small = matchMedia('(max-width:760px),(max-width:1023px) and (orientation:portrait)'), phone = matchMedia('(max-width:640px)');
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } } };
 let C, S; // content, settings
 const money = (n) => S.currency + Number(n).toLocaleString('en-PK'), num = (n) => Math.round(n).toLocaleString('en-PK');
@@ -43,7 +43,7 @@ function fly(image, from) {
   i.className = 'fly'; i.src = src(image); i.style.width = i.style.height = w + 'px'; document.body.append(i);
   const x0 = a.left + a.width / 2 - w / 2, y0 = a.top + a.height / 2 - w / 2, x1 = b.left + b.width / 2 - w / 2, y1 = b.top + b.height / 2 - w / 2, K = [];
   for (let k = 0; k <= 16; k++) { const t = k / 16, m = 1 - t, cx = lerp(x0, x1, .35), cy = Math.min(y0, y1) - 90; K.push({ transform: `translate(${m * m * x0 + 2 * m * t * cx + t * t * x1}px,${m * m * y0 + 2 * m * t * cy + t * t * y1}px) scale(${1 + .3 * Math.sin(t * Math.PI) - .75 * t * t}) rotate(${t * 220}deg)` }); }
-  i.animate(K, { duration: 680, easing: 'cubic-bezier(.45,.05,.6,1)' }).onfinish = () => { i.remove(); hit(); pop(240); };
+  i.animate(K, { duration: 460, easing: 'cubic-bezier(.4,.1,.6,1)' }).onfinish = () => { i.remove(); hit(); pop(240); };
 }
 let toastT; const toast = (m) => { const t = $('#toast'); t.textContent = m; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 2600); };
 document.addEventListener('click', (e) => {
@@ -60,7 +60,12 @@ const sheet = $('#sheet'); let sheetT;
 function menuOpen(o) { clearTimeout(sheetT); $('#secbtn').setAttribute('aria-expanded', o); $('#secbtn').textContent = o ? 'Close' : 'Sections'; document.body.style.overflow = o ? 'hidden' : ''; if (o) { sheet.hidden = false; void sheet.offsetWidth; sheet.classList.add('open'); } else { sheet.classList.remove('open'); sheetT = setTimeout(() => { sheet.hidden = true; }, 560); } curSec = null; }
 $('#secbtn').onclick = () => menuOpen(!sheet.classList.contains('open'));
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && sheet.classList.contains('open')) menuOpen(false); });
-const go = (y) => scrollTo({ top: y, behavior: calm ? 'auto' : 'smooth' });
+let goId = 0;
+function go(y) { // quick, fixed-length glide: a long page never means a long wait
+  y = clamp(y, 0, document.documentElement.scrollHeight - innerHeight); if (calm) return scrollTo(0, y);
+  const id = ++goId, a = scrollY, t0 = performance.now(), d = 480, step = (t) => { if (id !== goId) return; const k = clamp((t - t0) / d), e = k < .5 ? 4 * k ** 3 : 1 - (-2 * k + 2) ** 3 / 2; scrollTo(0, a + (y - a) * e); if (k < 1) requestAnimationFrame(step); }; requestAnimationFrame(step);
+}
+for (const e of ['wheel', 'touchstart', 'keydown']) addEventListener(e, () => { goId++; }, { passive: true });
 document.addEventListener('click', (e) => {
   const a = e.target.closest('a[href^="#"]'); if (!a) return; const t = $(a.getAttribute('href')); if (!t) return;
   e.preventDefault(); if (sheet.classList.contains('open')) menuOpen(false); go(t.offsetTop + (t.id === 'burger' ? 0 : 1));
@@ -79,27 +84,34 @@ function navTick(y) {
 let L = [], heroNum = 0, heroAt = -1, heroShown = -1;
 function drawBurger() {
   L = C.layers; const p = prod(S.burgerProduct) || inCat('burgers')[0];
-  $('#pile').innerHTML = L.map((l) => `<img alt="" src="${esc(src(l.image))}">`).join('');
+  // With "stack" pictures each landed state is one photo with true shadows. Without them the single layers are piled up.
+  const piled = L.length && L.every((l) => l.stack), pic = (u, c, hi) => `<img alt="" class="${c}" src="${esc(src(u))}" fetchpriority="${hi ? 'high' : 'low'}">`;
+  $('#pile').innerHTML = (piled ? L.map((l, i) => pic(l.stack, 'st', i === L.length - 1)).join('') : '') + L.map((l) => pic(l.image, 'solo', !piled)).join('');
   $('#stack').innerHTML = L.map((l) => `<li><span>${esc(l.name)}</span><span>${l.grams} g</span></li>`).join('');
   $('#heroBuy').hidden = !p; if (p) { $('#heroPrice').textContent = money(p.price); $('#heroAdd').textContent = `Add the ${p.name}`; $('#heroAdd').dataset.add = p.id; $('#heroAdd').classList.remove('plus'); }
-  L.el = $$('#pile img'); L.li = $$('#stack li'); heroAt = heroShown = -1;
+  L.el = $$('#pile .solo'); L.st = $$('#pile .st'); L.last = -1; [...L.st, ...L.el].forEach((m) => m.decode?.().catch(() => {})); L.li = $$('#stack li'); heroAt = heroShown = -1;
 }
 const land = (t) => (t < .72 ? 1 - (t / .72) ** 2.2 : .035 * Math.sin((t - .72) / .28 * Math.PI)); // fall, then one small bounce
 function burgerTick(P) {
   const n = L.length, H = innerHeight * 1.05; if (!n) return;
-  const k = clamp((P - .13) / .76) * (n - 1); let at = 0, press = 0, w = 0;
+  if (P === L.last && heroNum === L.sum && heroShown === L.sum) return; L.last = P;
+  const k = clamp((P - .13) / .76) * (n - 1); let at = 0, press = 0, w = 0, b = 0, run = true; const ys = [];
   L.el.forEach((el, i) => {
-    let y = 0, r = 0, inn = true;
+    let y = 0, r = 0, inn = true, s = 1;
     if (i) {
       const up = clamp((P - .008 * (n - i) * .9) / .055), t = clamp(k - (i - 1));
-      if (P < .13) { y = ease(up) * up; inn = up < .3; r = y * (i % 2 ? 14 : -14); }
-      else { y = land(t); inn = t >= .7; r = (t < .72 ? y : 0) * (i % 2 ? 16 : -16); if (t > .7 && t < 1) press = Math.max(press, Math.sin((t - .7) / .3 * Math.PI)); }
+      if (P < .13) { y = ease(up) * up; inn = up < .3; r = y * (i % 2 ? 14 : -14); s = up > 0 ? 0 : 1; }
+      else { y = land(t); s = clamp((t - .74) / .26); inn = t >= .7; r = (t < .72 ? y : 0) * (i % 2 ? 16 : -16); if (t > .7 && t < 1) press = Math.max(press, Math.sin((t - .7) / .3 * Math.PI)); }
     }
     if (inn) { at = i; w += L[i].grams; }
-    el.style.transform = `translate3d(0,${-y * H}px,0) rotate(${r}deg)`; el.style.visibility = y > .98 ? 'hidden' : '';
+    ys[i] = y; if (run && s >= 1) b = i; else run = false;
+    el.style.transform = `translate3d(0,${-y * H}px,0) rotate(${r}deg)`;
   });
+  L.el.forEach((el, i) => { el.style.visibility = ys[i] > .98 || (L.st.length && i <= b) ? 'hidden' : 'visible'; });
+  L.st.forEach((el, i) => { el.style.visibility = i === b ? 'visible' : 'hidden'; });
+  L.sum = w;
   $('#pile').style.transform = `scale(${1 + press * .018},${1 - press * .035})`;
-  heroNum = Math.abs(w - heroNum) < .6 ? w : lerp(heroNum, w, .16);
+  heroNum = Math.abs(w - heroNum) < .6 ? w : lerp(heroNum, w, .3);
   const s = Math.round(heroNum); if (s !== heroShown) { heroShown = s; $('#grams').textContent = s; }
   if (at !== heroAt) { if (P > .13 && at > heroAt && heroAt >= 0) pop(150 + at * 22, .14, 'triangle'); heroAt = at; $('#layersay').innerHTML = `<b>${esc(L[at].name)}.</b> ${esc(L[at].note)}`; L.li.forEach((li, i) => { li.classList.toggle('in', i <= at); li.classList.toggle('on', i === at); }); }
   $('#heroBuy').classList.toggle('off', P > .02 && P < .87); $('#cue').style.opacity = P > .012 ? 0 : 1;
@@ -139,7 +151,7 @@ function drawRange(anim) {
   $('#rtabs').innerHTML = TABS.map(([k, n], i) => `<button role="tab" data-t="${i}" aria-selected="${i === tab}"><img alt="" src="${esc(src(inCat(k)[0]?.image))}">${n}</button>`).join('');
   const g = $('#grid'); g.className = 'grid t' + tab;
   g.innerHTML = inCat(c).slice(0, 6).map((p, i) => `<article class="card ${DARK.has(cols[i]) ? 'dark' : ''}" style="--bg:${cols[i]};--fg:${DARK.has(cols[i]) ? '#fff6e8' : '#2b1037'}"><img alt="" loading="lazy" src="${esc(src(p.image))}"><h3>${esc(p.name)}</h3><p>${esc(p.blurb)}</p><div class="pr">${money(p.price)}<small>${num(p.grams)} g</small></div>${plus(p)}</article>`).join('');
-  if (anim && !calm) $$('.card', g).forEach((el, i) => { el.animate([{ transform: `translateY(90px) scale(.86) rotate(${i % 2 ? 5 : -5}deg)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 620, delay: i * 55, easing: 'cubic-bezier(.25,1.4,.45,1)', fill: 'backwards' }); $('img', el).animate([{ scale: .4, rotate: '-30deg' }, { scale: 1, rotate: '0deg' }], { duration: 760, delay: 90 + i * 55, easing: 'cubic-bezier(.25,1.5,.45,1)', fill: 'backwards' }); });
+  if (anim && !calm) $$('.card', g).forEach((el, i) => { el.animate([{ transform: `translateY(90px) scale(.86) rotate(${i % 2 ? 5 : -5}deg)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 420, delay: i * 28, easing: 'cubic-bezier(.25,1.4,.45,1)', fill: 'backwards' }); $('img', el).animate([{ scale: .4, rotate: '-30deg' }, { scale: 1, rotate: '0deg' }], { duration: 480, delay: 40 + i * 28, easing: 'cubic-bezier(.25,1.5,.45,1)', fill: 'backwards' }); });
   saveBag();
 }
 $('#rtabs').onclick = (e) => { const b = e.target.closest('button'); if (b && +b.dataset.t !== tab) { tab = +b.dataset.t; pop(380); drawRange(true); $$('#rtabs button')[tab].focus({ preventScroll: true }); } };
@@ -193,7 +205,7 @@ function drawPizza(anim) {
   $('#pname').textContent = p.name; $('#pblurb').textContent = p.blurb; $('#pprice').textContent = money(p.price); $('#padd').dataset.add = p.id;
   $('#ppick').innerHTML = ps.slice(0, 3).map((q, i) => `<button data-p="${i}" class="${i === pz ? 'on' : ''}" aria-pressed="${i === pz}"><img alt="" src="${esc(src(q.image))}">${esc(q.name)}</button>`).join('');
   const set = () => { $('#pimg').src = $('#pslice').src = src(p.image); };
-  if (anim && !calm) { const d = $('#disc'); d.animate([{ transform: 'none' }, { transform: 'translateX(-120vw) rotate(-300deg)' }], { duration: 380, easing: 'cubic-bezier(.6,0,.9,.4)' }).onfinish = () => { set(); d.animate([{ transform: 'translateX(120vw) rotate(300deg)' }, { transform: 'none' }], { duration: 640, easing: 'cubic-bezier(.15,.9,.3,1.05)' }); }; } else set();
+  if (anim && !calm) { const d = $('#disc'); d.animate([{ transform: 'none' }, { transform: 'translateX(-120vw) rotate(-300deg)' }], { duration: 190, easing: 'cubic-bezier(.6,0,.9,.4)' }).onfinish = () => { set(); d.animate([{ transform: 'translateX(120vw) rotate(300deg)' }, { transform: 'none' }], { duration: 380, easing: 'cubic-bezier(.15,.9,.3,1.05)' }); }; } else set();
   const rnd = (i) => { const s = Math.sin(i * 91.7) * 1e4; return s - Math.floor(s); };
   pulls = Array.from({ length: 26 }, (_, i) => ({ side: i % 2 ? 1 : -1, d: .1 + .5 * rnd(i), w: .7 + 1.5 * rnd(i + 40), snap: .35 + .75 * rnd(i + 80), sag: rnd(i + 120) }));
 }
@@ -205,9 +217,10 @@ $('#ppick').onclick = (e) => { const b = e.target.closest('button'); if (b && +b
 function pizzaTick(P, dt) {
   ang += spinV * dt; spinV *= Math.exp(-1.7 * dt); if (Math.abs(spinV) < 1) spinV = 0;
   pull = ease(clamp((P - .12) / .66)); const D = $('#disc').clientWidth, off = pull * D * .23, rot = P * 70 + ang;
+  if (rot === pizzaTick.r && pull === pizzaTick.p && D === pizzaTick.d) return; pizzaTick.r = rot; const still = pull === pizzaTick.p && D === pizzaTick.d; pizzaTick.p = pull; pizzaTick.d = D;
   $('#pimg').style.transform = $('#pslice').style.transform = `rotate(${rot}deg)`; $('#slice').style.transform = `translateY(${off}px) scale(${1 + pull * .05})`;
   const cm = Math.round(pull * 38); if (cm !== cmShown) { cmShown = cm; $('#cm').textContent = cm; }
-  const dpr = Math.min(2, devicePixelRatio), W = Math.round(D * 1.4 * dpr); if (strings.width !== W) strings.width = strings.height = W;
+  if (still) return; const dpr = Math.min(2, devicePixelRatio), W = Math.round(D * 1.4 * dpr); if (strings.width !== W) strings.width = strings.height = W;
   sx.setTransform(dpr, 0, 0, dpr, D * .7 * dpr, D * .7 * dpr); sx.clearRect(-D, -D, 2 * D, 2 * D); if (pull < .01) return;
   sx.lineCap = 'round'; const half = 26 * Math.PI / 180;
   for (const s of pulls) {
@@ -234,9 +247,9 @@ function tearTo(i) {
   for (const s of [-1, 1]) {
     const h = document.createElement('div'); h.className = 'half'; h.style.transformOrigin = s < 0 ? '0 100%' : '100% 100%';
     h.innerHTML = `<div class="edge" style="clip-path:${poly(s, 1.1)}"></div>${old}`; h.lastElementChild.style.clipPath = poly(s, 0); box.append(h);
-    h.animate([{ transform: 'none', easing: 'cubic-bezier(.2,.8,.4,1)' }, { transform: `translateX(${s * 5}%) rotate(${s * 4}deg)`, offset: .34, easing: 'cubic-bezier(.55,0,.8,.55)' }, { transform: `translate(${s * 82}%,34%) rotate(${s * 34}deg)` }], { duration: 1150, fill: 'forwards' }).onfinish = () => { h.remove(); if (!--left) tearing = false; };
+    h.animate([{ transform: 'none', easing: 'cubic-bezier(.2,.8,.4,1)' }, { transform: `translateX(${s * 5}%) rotate(${s * 4}deg)`, offset: .34, easing: 'cubic-bezier(.55,0,.8,.55)' }, { transform: `translate(${s * 82}%,34%) rotate(${s * 34}deg)` }], { duration: 820, fill: 'forwards' }).onfinish = () => { h.remove(); if (!--left) tearing = false; };
   }
-  $$(':scope>.poster img', box).forEach((m, k) => m.animate([{ scale: .55, opacity: 0 }, { scale: 1, opacity: 1 }], { duration: 700, delay: 420 + k * 110, easing: 'cubic-bezier(.25,1.5,.45,1)', fill: 'backwards' }));
+  $$(':scope>.poster img', box).forEach((m, k) => m.animate([{ scale: .55, opacity: 0 }, { scale: 1, opacity: 1 }], { duration: 480, delay: 260 + k * 70, easing: 'cubic-bezier(.25,1.5,.45,1)', fill: 'backwards' }));
 }
 $('#tear').onclick = () => tearTo((of + 1) % C.offers.length); $('#onums').onclick = (e) => { if (e.target.dataset.o) tearTo(+e.target.dataset.o); };
 { let x0 = null; const o = $('#offers'); o.addEventListener('pointerdown', (e) => { x0 = e.target.closest('button') ? null : e.clientX; }); o.addEventListener('pointerup', (e) => { if (x0 !== null && Math.abs(e.clientX - x0) > 50) tearTo((of + (e.clientX < x0 ? 1 : C.offers.length - 1)) % C.offers.length); x0 = null; }); }
@@ -254,7 +267,7 @@ function biteUi() { const b = C.bites[bi], p = prod(b.product); $('#btitle').tex
 function flip(i, from = 0) {
   if (i === bi) return; const dir = i > bi ? 1 : -1; bi = i; biteUi(); pop(260, .2, 'triangle'); const fx = from % wc, fy = from / wc | 0;
   if (!calm) $('#btitle').animate([{ transform: 'translateY(30px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 420, easing: 'cubic-bezier(.2,1.3,.4,1)' });
-  W.forEach((c, k) => { const d = Math.hypot(k % wc - fx, (k / wc | 0) - fy) * 62, a = c.n; c.n += dir; const face = ((c.n % 4) + 4) % 4; c.f[face].style.backgroundImage = bg(); c.an?.cancel(); c.el.style.transform = turn(c.n); if (!calm) c.an = c.el.animate([{ transform: turn(a) }, { transform: `translateZ(calc(var(--h)*-2.4)) rotateY(${(a + c.n) / 2 * -90}deg)`, offset: .45 }, { transform: turn(c.n) }], { duration: 760, delay: d, easing: 'cubic-bezier(.45,0,.25,1)', fill: 'backwards' }); });
+  W.forEach((c, k) => { const d = Math.hypot(k % wc - fx, (k / wc | 0) - fy) * 34, a = c.n; c.n += dir; const face = ((c.n % 4) + 4) % 4; c.f[face].style.backgroundImage = bg(); c.an?.cancel(); c.el.style.transform = turn(c.n); if (!calm) c.an = c.el.animate([{ transform: turn(a) }, { transform: `translateZ(calc(var(--h)*-2.4)) rotateY(${(a + c.n) / 2 * -90}deg)`, offset: .45 }, { transform: turn(c.n) }], { duration: 540, delay: d, easing: 'cubic-bezier(.45,0,.25,1)', fill: 'backwards' }); });
 }
 wall.onclick = (e) => { const k = W.findIndex((c) => c.el.contains(e.target)); flip((bi + 1) % C.bites.length, Math.max(0, k)); };
 $('#thumbs').onclick = (e) => { const b = e.target.closest('button'); if (b) flip(+b.dataset.b, wc * (wr - 1)); };
@@ -290,11 +303,11 @@ function showOrder(intro) {
   if (intro && !calm) $$('.sack img', box).forEach((m, i) => m.animate([{ transform: `translateY(-110vh) rotate(${i % 2 ? 160 : -160}deg)` }, { transform: 'translateY(26%)', offset: .74, easing: 'ease-out' }, { transform: 'none' }], { duration: 900, delay: 250 + i * 190, easing: 'cubic-bezier(.5,0,.9,.6)', fill: 'backwards' }));
   $('#again')?.addEventListener('click', () => { order = null; stopLive?.(); store.set('zaib-order', null); box.innerHTML = ''; drawOrder(); });
 }
-function follow() { stopLive?.(); const t = order.token, sync = async () => { try { const o = await api('orders/' + t); if (order?.token === t && o.status !== order.status) { order = o; showOrder(); } } catch { /* retried on reconnect */ } }; stopLive = live('order=' + t, { open: sync, status: (o) => { order = o; showOrder(); pop(520, .2); } }); }
+function follow() { stopLive?.(); const t = order.token, sync = async () => { try { const o = await api('orders/' + t); if (order?.token === t && o.status !== order.status) { order = o; showOrder(); } } catch { /* retried on reconnect */ } }; const poll = setInterval(sync, 15000), end = live('order=' + t, { open: sync, status: (o) => { order = o; showOrder(); pop(520, .2); } }); stopLive = () => { clearInterval(poll); end(); }; }
 
 /* ---------- frame loop ---------- */
 const track = {}; let lastT = performance.now();
-const prog = (id, dt) => { const s = $('#' + id), y = scrollY - s.offsetTop, span = s.offsetHeight - innerHeight, goal = clamp(y / span), c = track[id] ??= { v: goal }; c.v = calm || Math.abs(goal - c.v) > .5 ? goal : lerp(c.v, goal, 1 - Math.exp(-11 * dt)); if (Math.abs(goal - c.v) < 1e-5) c.v = goal; return c.v; };
+const prog = (id, dt) => { const s = $('#' + id), y = scrollY - s.offsetTop, span = s.offsetHeight - innerHeight, goal = clamp(y / span), c = track[id] ??= { v: goal }; c.v = calm || Math.abs(goal - c.v) > .5 ? goal : lerp(c.v, goal, 1 - Math.exp(-20 * dt)); if (Math.abs(goal - c.v) < 1e-5) c.v = goal; return c.v; };
 const near = (id) => { const r = $('#' + id).getBoundingClientRect(); return r.bottom > -50 && r.top < innerHeight + 50; };
 function frame(t) {
   const dt = Math.min(.034, (t - lastT) / 1000); lastT = t; navTick(scrollY);
@@ -302,11 +315,13 @@ function frame(t) {
   if (!$('#offers').hidden && !calm && !document.hidden) { const r = $('#offers').getBoundingClientRect(); if (Math.abs(r.top) < innerHeight * .3 && !$('#offers').matches(':hover')) { ofT += dt; if (ofT > 5.5) tearTo((of + 1) % C.offers.length); } }
   requestAnimationFrame(frame);
 }
+{ const io = new IntersectionObserver((es) => es.forEach((e) => e.target.classList.toggle('live', e.isIntersecting)), { rootMargin: '60px' }); secs.forEach((s) => io.observe(s)); }
 new IntersectionObserver((e, ob) => { if (e[0].isIntersecting && C) { drawRange(true); ob.disconnect(); } }, { threshold: .25 }).observe($('#range'));
 
 /* ---------- content, kept live ---------- */
+let boot = document.getElementById('boot');
 async function load() {
-  C = await api('content'); S = C.settings;
+  if (boot) { C = JSON.parse(boot.textContent); boot = null; } else C = await api('content'); S = C.settings;
   $$('[data-s]').forEach((e) => { e.textContent = S[e.dataset.s] ?? ''; }); document.title = `${S.brand} ${S.brandSub}`; $('#faddr').textContent = [S.address, S.phone].filter(Boolean).join(' · ');
   drawBurger(); drawMenu(); drawRange(); drawTray(); drawPizza(); drawOffers(); drawBites(); saveBag(); curSec = null; wake();
 }
